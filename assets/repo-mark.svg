@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-labelledby="title">
+  <title id="title">bd-portal: Baby Dragon reviewed access portal</title>
+  <rect x="3" y="3" width="90" height="90" rx="20" fill="#171321" stroke="#342942" stroke-width="2"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="21" y="18" width="54" height="60" rx="8" fill="#342942" stroke="#bd9bf4" stroke-width="3"/>
+    <path d="M34 27H62V69H34ZM34 48H62" stroke="#f4f0fc" stroke-width="3"/>
+    <circle cx="48" cy="58" r="3" fill="#bd9bf4" stroke="#bd9bf4"/>
+    <path d="M12 48H30M66 48H84" stroke="#bd9bf4" stroke-width="3"/>
+  </g>
+</svg>

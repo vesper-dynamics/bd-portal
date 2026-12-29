@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+cargo fmt --all --check
+cargo check --locked --all-targets
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --all-targets
+cargo build --locked
+RUSTDOCFLAGS="${RUSTDOCFLAGS:-} -D warnings" cargo doc --locked --no-deps
+target=${CARGO_TARGET_DIR:-target}
+"$target/debug/xdg-desktop-portal-babydragon" --help
+if env -i PATH=/usr/bin:/bin "$target/debug/xdg-desktop-portal-babydragon" --private-bus; then
+  echo "Missing private session should have been rejected";exit 1
+fi
+if command -v unshare >/dev/null && command -v dbus-daemon >/dev/null && command -v busctl >/dev/null &&
+    unshare --user --map-root-user --mount --net --pid --fork --mount-proc --propagation private true; then
+    ./scripts/bus-smoke
+else
+    echo "Private namespace or D-Bus fixture unavailable; actual bus smoke skipped"
+fi

@@ -1,0 +1,36 @@
+#!/bin/bash
+# Use disposable runtime/config, private IPC and no host session bus.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+repo=$PWD
+target=$(realpath -m "${CARGO_TARGET_DIR:-target}")
+if [[ "${1:-}" != --isolated ]]; then
+    cargo build --locked --bin xdg-desktop-portal-babydragon --example bus-check
+    exec unshare --user --map-root-user --mount --net --pid --fork --mount-proc --propagation private bash -c '
+        set -e
+        mount -t tmpfs -o mode=1777,size=128M tmpfs /tmp
+        exec "$1/scripts/bus-smoke" --isolated "$2"
+    ' bash "$repo" "$target"
+fi
+test "$(id -u)" = 0
+test "$(stat -f -c %T /tmp)" = tmpfs
+target=$2
+tmp=$(mktemp -d /tmp/bd-portal-bus.XXXXXX)
+mkdir -p "$tmp"/{home,run,config,cache,data}
+chmod 700 "$tmp/run"
+cat >"$tmp/inner.sh" <<'INNER'
+#!/bin/bash
+set -euo pipefail
+backend=
+cleanup(){ [[ -z "$backend" ]] || { kill -TERM "$backend" 2>/dev/null || true; wait "$backend" || true; }; }
+trap cleanup EXIT
+"$BACKEND" --private-bus &
+backend=$!
+for i in $(seq 1 100); do
+  busctl --address="$DBUS_SESSION_BUS_ADDRESS" list | grep -q 'org.freedesktop.impl.portal.desktop.babydragon' && break
+  kill -0 "$backend"
+  sleep .05
+done
+"$CLIENT"
+INNER
+env -i PATH=/usr/bin:/bin HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp/run" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" XDG_DATA_HOME="$tmp/data" BACKEND="$target/debug/xdg-desktop-portal-babydragon" CLIENT="$target/debug/examples/bus-check" timeout -k 2s 20s "$repo/../baby-dragon/scripts/private-bus" bash "$tmp/inner.sh"

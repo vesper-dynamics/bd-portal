@@ -1,0 +1,76 @@
+#!/bin/bash
+# Actual mapped native chooser and Request.Close in fresh private Wayland,
+# mount, network and PID namespaces. Never touch active host displays.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+repo="$PWD"
+target="$(realpath -m "${CARGO_TARGET_DIR:-target}")"
+if [[ "${1:-}" != --isolated ]]; then
+    cargo build --locked --bin xdg-desktop-portal-babydragon --example bus-check --example private-capture
+    comp="$repo/../bd-compositor/target/debug/bd-compositor"
+    if [[ ! -x "$comp" ]];then echo "Build sibling bd-compositor debug binary first";exit 2;fi
+    mkdir -p "$repo/target"
+    exec unshare --user --map-root-user --mount --net --pid --fork --mount-proc --propagation private bash -c '
+        set -e
+        mount -t tmpfs -o mode=1777,size=256M tmpfs /tmp
+        mkdir -m1777 /tmp/.X11-unix
+        exec "$1/scripts/visual-smoke" --isolated "$2" "$3"
+    ' bash "$repo" "$target" "$comp"
+fi
+test "$(id -u)" = 0
+test "$(stat -f -c %T /tmp)" = tmpfs
+target=$2
+comp_binary=$3
+tmp=$(mktemp -d /tmp/bd-portal-smoke.XXXXXX)
+mkdir -p "$tmp"/{home,run,config,cache,data,fixture}
+chmod 700 "$tmp/run"
+printf 'Synthetic selection fixture only\n' >"$tmp/fixture/example.txt"
+cat >"$tmp/inner.sh" <<'INNER'
+#!/bin/bash
+set -euo pipefail
+host= comp= backend= client=
+cleanup(){
+  for p in "$client" "$backend" "$comp" "$host"; do [[ -z "$p" ]] || kill -TERM "$p" 2>/dev/null || true;done
+  for p in "$client" "$backend" "$comp" "$host"; do [[ -z "$p" ]] || wait "$p" 2>/dev/null || true;done
+}
+trap cleanup EXIT
+kwin_wayland --virtual --no-lockscreen --no-global-shortcuts --no-kactivities --socket bd-host --width 1440 --height 900 >"$TMPROOT/host.log" 2>&1 & host=$!
+for i in $(seq 1 100); do [[ -S "$XDG_RUNTIME_DIR/bd-host" ]] && break; kill -0 "$host"; sleep .1; done
+test -S "$XDG_RUNTIME_DIR/bd-host"
+WAYLAND_DISPLAY=bd-host "$COMP" --nested --screencopy on --shell-program /usr/bin/sleep --shell-arg 45 >"$TMPROOT/comp.log" 2>&1 & comp=$!
+for i in $(seq 1 100); do [[ -S "$XDG_RUNTIME_DIR/bd-dragon-1" ]] && break;kill -0 "$comp"; sleep .1; done
+test -S "$XDG_RUNTIME_DIR/bd-dragon-1"
+WAYLAND_DISPLAY=bd-dragon-1 "$BACKEND" --private-bus >"$TMPROOT/backend.log" 2>&1 & backend=$!
+for i in $(seq 1 100);do busctl --address="$DBUS_SESSION_BUS_ADDRESS" list | grep -q 'org.freedesktop.impl.portal.desktop.babydragon' && break;kill -0 "$backend"; sleep .05;done
+WAYLAND_DISPLAY=bd-dragon-1 "$CLIENT" --chooser >"$TMPROOT/client.log" 2>&1 & client=$!
+for i in $(seq 1 100);do [[ -f "$TMPROOT/request-ready" ]]&&break;kill -0 "$client";sleep .1;done
+test -f "$TMPROOT/request-ready"
+cat >"$TMPROOT/windows.py" <<'PY'
+import json, socket, sys, time
+pid, expected=sys.argv[1],int(sys.argv[2])
+for _ in range(100):
+    try:
+        for child in open(f"/proc/{pid}/task/{pid}/children").read().split():
+            env=dict(x.split(b"=",1) for x in open(f"/proc/{child}/environ","rb").read().split(b"\0") if b"=" in x)
+            path,token=env.get(b"BD_CONTROL_SOCKET"),env.get(b"BD_CONTROL_TOKEN")
+            if not path or not token:continue
+            with socket.socket(socket.AF_UNIX) as s:
+                s.settimeout(.5)
+                s.connect(path)
+                s.sendall(json.dumps({"version":1,"token":token.decode(),"action":{"kind":"snapshot"}}).encode()+b"\n")
+                state=json.loads(s.makefile("rb").readline())
+            if state.get("ok") and len(state.get("windows",[]))==expected:
+                print(f"PASS private compositor mapped {expected} chooser window(s)")
+                sys.exit(0)
+    except (OSError,ValueError,KeyError):pass
+    time.sleep(.1)
+raise SystemExit("Unexpected private compositor window count")
+PY
+python3 "$TMPROOT/windows.py" "$comp" 1
+WAYLAND_DISPLAY=bd-dragon-1 BD_PORTAL_CAPTURE=private "$CAPTURE" "$SCREENSHOT"
+touch "$TMPROOT/cancel-now"
+wait "$client";client=
+python3 "$TMPROOT/windows.py" "$comp" 0
+cat "$TMPROOT/client.log"
+INNER
+env -i PATH=/usr/bin:/bin HOME="$tmp/home" USER="fixture" XDG_RUNTIME_DIR="$tmp/run" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" XDG_DATA_HOME="$tmp/data" LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=offscreen TMPROOT="$tmp" COMP="$comp_binary" BACKEND="$target/debug/xdg-desktop-portal-babydragon" CLIENT="$target/debug/examples/bus-check" CAPTURE="$target/debug/examples/private-capture" SCREENSHOT="$repo/target/visual-smoke.png" timeout -k 2s 40s "$repo/../baby-dragon/scripts/private-bus" bash "$tmp/inner.sh" || { cat "$tmp"/{host,comp,backend,client}.log; exit 1; }
