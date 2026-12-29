@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Real synthetic Wayland frames -> private PipeWire video -> private consumer.
+# This fixture never uses the physical display, host PipeWire or real desktop.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+repo="$PWD"
+if [[ "${1:-}" != --isolated ]]; then
+    for tool in kwin_wayland pipewire wireplumber gst-launch-1.0 pw-dump foot python3 unshare; do
+        command -v "$tool" >/dev/null || { echo "Fixture requires $tool"; exit 2; }
+    done
+    target=$(realpath -m "${CARGO_TARGET_DIR:-target}")
+    cargo build --locked --example private-capture
+    comp="$repo/../bd-compositor/target/debug/bd-compositor"
+    test -x "$comp"
+    exec unshare --user --map-root-user --mount --net --pid --fork --kill-child --mount-proc --propagation private bash -c '
+        set -e
+        mount -t tmpfs -o mode=1777,size=256M tmpfs /tmp
+        mkdir -m1777 /tmp/.X11-unix
+        exec "$1/scripts/screencast-smoke" --isolated "$2" "$3"
+    ' bash "$repo" "$target" "$comp"
+fi
+test "$$" = 1 && test "$(id -u)" = 0 && test "$(stat -f -c %T /tmp)" = tmpfs
+test ! -e /tmp/.X0-lock
+target=$2 comp=$3
+tmp=$(mktemp -d /tmp/bd-portal-screencast.XXXXXX)
+mkdir -p "$tmp"/{home,run,config,cache,data}
+chmod 700 "$tmp/run"
+cat >"$tmp/inner.sh" <<'INNER'
+#!/bin/bash
+set -euo pipefail
+host= comp= pw= wp=
+cleanup() {
+    for p in "$wp" "$pw" "$comp" "$host"; do [[ -z "$p" ]] || kill -TERM "$p" 2>/dev/null || true; done
+    for p in "$wp" "$pw" "$comp" "$host"; do [[ -z "$p" ]] || wait "$p" 2>/dev/null || true; done
+}
+trap cleanup EXIT
+pipewire >"$TMPROOT/pw.log" 2>&1 & pw=$!
+for _ in $(seq 1 100); do [[ -S "$XDG_RUNTIME_DIR/pipewire-0" ]] && break; kill -0 "$pw"; sleep .1; done
+test -S "$XDG_RUNTIME_DIR/pipewire-0"
+# Policy-only profile: no hardware audio, Bluetooth or camera monitors.
+wireplumber --profile policy >"$TMPROOT/wp.log" 2>&1 & wp=$!
+kwin_wayland --virtual --no-lockscreen --no-global-shortcuts --no-kactivities --socket bd-host --width 1440 --height 900 >"$TMPROOT/host.log" 2>&1 & host=$!
+for _ in $(seq 1 100); do [[ -S "$XDG_RUNTIME_DIR/bd-host" ]] && break; kill -0 "$host"; sleep .1; done
+test -S "$XDG_RUNTIME_DIR/bd-host"
+WAYLAND_DISPLAY=bd-host "$COMP" --nested --screencopy on --shell-program /usr/bin/sleep --shell-arg 60 >"$TMPROOT/comp.log" 2>&1 & comp=$!
+for _ in $(seq 1 100); do [[ -S "$XDG_RUNTIME_DIR/bd-dragon-1" ]] && break; kill -0 "$comp"; sleep .1; done
+test -S "$XDG_RUNTIME_DIR/bd-dragon-1"
+WAYLAND_DISPLAY=bd-dragon-1 python3 "$ROOT/scripts/screencast-probe.py"
+INNER
+env -i PATH=/usr/bin:/bin HOME="$tmp/home" USER=fixture XDG_RUNTIME_DIR="$tmp/run" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" XDG_DATA_HOME="$tmp/data" XDG_DATA_DIRS="$tmp/data" DBUS_SYSTEM_BUS_ADDRESS="unix:path=$tmp/no-system-bus" PIPEWIRE_RUNTIME_DIR="$tmp/run" PIPEWIRE_REMOTE=pipewire-0 GIO_USE_VFS=local LIBGL_ALWAYS_SOFTWARE=1 QT_QPA_PLATFORM=offscreen ROOT="$repo" TMPROOT="$tmp" BD_SCREENCAST_FIXTURE=private BD_PORTAL_CAPTURE=private COMP="$comp" CAPTURE="$target/debug/examples/private-capture" timeout -k 2s 65s "$repo/../baby-dragon/scripts/private-bus" bash "$tmp/inner.sh" || { cat "$tmp"/{pw,wp,host,comp}.log; exit 1; }

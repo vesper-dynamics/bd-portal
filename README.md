@@ -32,7 +32,10 @@ private bus, at /org/freedesktop/portal/desktop.
   content is opened or written. Review, then Allow selected paths.
 - **Request**: only the owning portal gateway can close its exported request;
   the chooser dies and the method returns cancellation. No automatic approvals.
-- **ScreenCast**: **not advertised or implemented**. See the
+- **ScreenCast**: **not advertised**. A real synthetic compositor-to-PipeWire
+  transport proof (`./scripts/screencast-smoke`) is available in a disposable
+  private session. App-specific portal authorization, secure source binding,
+  native consent and revocation integration remain required. See the
   [consent/transport boundary](docs/screencast.md).
 
 The [.portal descriptor](assets/babydragon.portal) and

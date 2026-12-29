@@ -1,7 +1,7 @@
 //! Capture only the disposable bd-portal virtual display, never the host.
 use std::{
     collections::BTreeMap,
-    io::{Read, Seek, SeekFrom},
+    io::{Read, Seek, SeekFrom, Write},
     os::fd::AsFd,
 };
 use wayland_client::{
@@ -15,6 +15,7 @@ use wayland_protocols_wlr::screencopy::v1::client::{
 struct State {
     globals: BTreeMap<String, (u32, u32)>,
     buffer: Option<(u32, u32, u32)>,
+    output_count: usize,
     ready: bool,
     failed: bool,
 }
@@ -33,6 +34,9 @@ impl Dispatch<wl_registry::WlRegistry, ()> for State {
             version,
         } = event
         {
+            if interface == "wl_output" {
+                s.output_count += 1;
+            }
             s.globals.insert(interface, (name, version));
         }
     }
@@ -76,13 +80,58 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var("WAYLAND_DISPLAY").as_deref(),
         Ok("bd-dragon-1")
     );
-    assert!(std::env::var("XDG_RUNTIME_DIR")?.starts_with("/tmp/bd-portal-smoke."));
+    let runtime = std::env::var("XDG_RUNTIME_DIR")?;
+    assert!(
+        runtime.starts_with("/tmp/bd-portal-smoke.")
+            || runtime.starts_with("/tmp/bd-portal-screencast.")
+    );
+    let dest = std::env::args_os()
+        .nth(1)
+        .ok_or("Specify synthetic output path or --raw-fixture")?;
+    let raw = dest == "--raw-fixture";
+    if raw {
+        assert!(runtime.starts_with("/tmp/bd-portal-screencast."));
+        assert_eq!(
+            std::env::var("BD_SCREENCAST_FIXTURE").as_deref(),
+            Ok("private")
+        );
+        assert!(std::env::var_os("DISPLAY").is_none());
+        assert!(std::env::var_os("WAYLAND_SOCKET").is_none());
+        assert!(
+            std::fs::read_to_string("/proc/self/mountinfo")?
+                .lines()
+                .any(|line| {
+                    let Some((mount, filesystem)) = line.split_once(" - ") else {
+                        return false;
+                    };
+                    mount.split_whitespace().nth(4) == Some("/tmp")
+                        && filesystem.starts_with("tmpfs ")
+                })
+        );
+        let path = std::path::Path::new(&runtime);
+        assert_eq!(path.canonicalize()?, path);
+        assert!(
+            path.parent()
+                .is_some_and(|p| p.parent() == Some(std::path::Path::new("/tmp")))
+        );
+        use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+        assert_eq!(path.metadata()?.permissions().mode() & 0o777, 0o700);
+        assert!(
+            path.join("bd-dragon-1")
+                .symlink_metadata()?
+                .file_type()
+                .is_socket()
+        );
+    }
     let c = Connection::connect_to_env()?;
     let mut q = c.new_event_queue::<State>();
     let h = q.handle();
     let reg = c.display().get_registry(&h, ());
     let mut s = State::default();
     q.roundtrip(&mut s)?;
+    if raw && s.output_count != 1 {
+        return Err("Reviewed fixture requires exactly one output".into());
+    }
     macro_rules! bind {
         ($name:literal,$max:expr) => {{
             let (id, v) = s.globals[$name];
@@ -97,6 +146,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (w, height, stride) = s.buffer.ok_or("No buffer")?;
     assert_eq!(stride, w * 4);
     assert!(w <= 4096 && height <= 4096);
+    if raw && (w, height) != (1280, 800) {
+        return Err("Reviewed fixture output dimensions changed".into());
+    }
     let size = (stride * height) as usize;
     let mut file = tempfile::tempfile_in(std::env::var("XDG_RUNTIME_DIR")?)?;
     file.set_len(size as u64)?;
@@ -125,11 +177,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let n = u32::from_ne_bytes([p[0], p[1], p[2], p[3]]);
         p.copy_from_slice(&[(n >> 16) as u8, (n >> 8) as u8, n as u8, 255])
     }
-    let image =
-        image::RgbaImage::from_raw(w, height, pixels).ok_or("Invalid capture dimensions")?;
-    let dest = std::env::args_os()
-        .nth(1)
-        .ok_or("Specify synthetic output path")?;
-    image.save(dest)?;
+    if raw {
+        std::io::stdout().lock().write_all(&pixels)?;
+    } else {
+        let image =
+            image::RgbaImage::from_raw(w, height, pixels).ok_or("Invalid capture dimensions")?;
+        image.save(dest)?;
+    }
     Ok(())
 }
