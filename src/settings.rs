@@ -60,7 +60,11 @@ pub struct Settings {
 }
 impl Settings {
     pub fn new(store: &ThemeStore) -> Self {
-        let theme = store.read().ok().flatten().unwrap_or_default();
+        let theme = store
+            .read()
+            .ok()
+            .flatten()
+            .unwrap_or(Theme::PRODUCT_DEFAULT);
         Self {
             state: Arc::new(RwLock::new(Appearance::from_theme(theme))),
         }
@@ -73,7 +77,7 @@ impl Settings {
         let Ok(theme) = store.read() else {
             return Ok(());
         };
-        let next = Appearance::from_theme(theme.unwrap_or_default());
+        let next = Appearance::from_theme(theme.unwrap_or(Theme::PRODUCT_DEFAULT));
         let old = {
             let Ok(mut state) = self.state.write() else {
                 return Ok(());
@@ -141,6 +145,21 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn default_appearance_matches_the_desktop_and_explicit_theme_wins() {
+        let root = tempfile::tempdir().unwrap();
+        let store = ThemeStore::at(root.path().join("settings.json"));
+        let settings = Settings::new(&store);
+        let default = Appearance::from_theme(Theme::Dragon);
+        assert_eq!(*settings.state.read().unwrap(), default);
+        assert!(!store.path().exists());
+        store.write(Theme::Dark).unwrap();
+        assert_eq!(
+            *Settings::new(&store).state.read().unwrap(),
+            Appearance::from_theme(Theme::Dark)
+        );
+    }
+
     #[test]
     fn namespaces_and_real_palette() {
         assert!(matches_namespace(&[]));
