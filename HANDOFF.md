@@ -1,20 +1,19 @@
-# Development checkpoint
+# bd-portal · handoff
 
-Native Settings and FileChooser implementation and Request.Close.
-Five synthetic tests verify palette mapping, URI encoding, stale review,
-new path selection without writing, filters/multiple/save candidates,
-bounded listing and symlink refusal. Actual private D-Bus tests exercise
-version, Read/ReadAll, unknown key, dark-to-light and accent SettingChanged.
-Private virtual KWin / nested Baby Dragon compositor mapped the native
-chooser, captured its initial consent dialog and observed one window
-disappear on genuine gateway Request.Close. An unrelated sender could not
-cancel. Response 1, no results, request unexported. No physical UI approval.
+Updated 2026-12-31.
 
-Parent integration also exercised the real installed xdg-desktop-portal
-frontend using disposable private mount/net/PID namespace, descriptor and
-preference fixture: actual Settings Read/ReadAll/SettingChanged and
-OpenFile/Close mapped/cleaned up the chooser without granting a file. No
-host registration or installation. Actual sandbox document export on
-successful user approval remains untested. Unparented dialog and custom
-choices remain limits. ScreenCast is not advertised; compositor frames,
-consent and PipeWire transport remain future work.
+## True now
+
+- Provides Settings (palette and accent, live) and reviewed FileChooser dialogs.
+- Works with the real xdg-desktop-portal frontend in a private session.
+
+## Broken or untested
+
+- Not registered in the live session.
+- Dialogs have no parent window; custom choices are missing. Handing a chosen
+  file to a sandboxed app is untested.
+- No screen sharing, and none is advertised.
+
+## Next
+
+- Register it in the Baby Dragon session once approval is tested end to end.

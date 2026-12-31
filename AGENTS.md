@@ -1,9 +1,13 @@
-# Work on bd-portal
+# Working on bd-portal
 
-Read [architecture](docs/architecture.md). Only run on explicitly isolated
-Baby Dragon private sessions. Never register or replace host portals or
-access physical displays. Read-only settings and deliberate reviewed paths
-only; no silent grants, file writes, or fake ScreenCast nodes. Use synthetic
-fixtures and isolated PID/network/mount namespaces. Keep modules focused,
-no unsafe code, run ./scripts/check and private visual smoke, commit with
-Agent and Requested-by trailers.
+Provide the XDG Settings and FileChooser portals.
+
+Follow the [shared rules](../baby-dragon/AGENTS.md). [HANDOFF.md](HANDOFF.md) says what is true now.
+
+**Start in** [docs/architecture.md](docs/architecture.md).
+
+**Rules here**
+
+- Run only in explicitly isolated Baby Dragon sessions. Never register or replace host portals.
+- Read-only settings and deliberately reviewed paths only. No silent grants, file writes or fake ScreenCast nodes.
+- No unsafe code.
