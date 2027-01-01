@@ -1,14 +1,15 @@
 //! Standalone native review dialog. No implicit folder traversal or writes.
 use bd_gui::{
     ActionAvailability, ButtonVariant, Icon, Role, TextField, action_button, button_variant, col,
-    color, divider_h, drag_spacer, icon_button, icon_view, keyboard_group, resize_grips, row,
-    section_label, titlebar_shell,
+    color, divider_h, drag_spacer, icon_button, icon_view, keyboard_group,
+    prelude::*,
+    resize_grips, row, section_label, titlebar_shell,
+    ui::{
+        App, AppContext, Context, Decorations, Div, Entity, Focusable, IntoElement, KeyDownEvent,
+        MouseButton, Render, ScrollStrategy, UniformListScrollHandle, Window, div, px,
+    },
 };
 use bd_portal::choice::{self, Entry, Mode, Selection, Spec};
-use gpui::{
-    App, AppContext, Context, Div, Entity, Focusable, IntoElement, UniformListScrollHandle, Window,
-    div, prelude::*, px,
-};
 use std::{cell::RefCell, collections::BTreeSet, path::PathBuf, rc::Rc};
 
 pub fn run(spec: Spec) -> Result<Option<Selection>, Box<dyn std::error::Error>> {
@@ -16,7 +17,7 @@ pub fn run(spec: Spec) -> Result<Option<Selection>, Box<dyn std::error::Error>> 
     let returned = result.clone();
     bd_gui::application().run(move |cx: &mut App| {
         cx.on_window_closed(|cx, _| cx.quit()).detach();
-        bd_gui::start_theme_sync(cx, bd_gui::DesktopTheme::Vesper, None);
+        bd_gui::start_theme_sync(cx);
         let Ok(window_spec) = bd_gui::AppWindowSpec::standard("org.babydragon.portal") else {
             cx.quit();
             return;
@@ -132,7 +133,7 @@ impl Chooser {
             .into_iter()
             .map(|(_, i)| i)
             .collect();
-        self.scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
+        self.scroll.scroll_to_item(0, ScrollStrategy::Top);
     }
     fn browse(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         if self.busy {
@@ -276,7 +277,7 @@ impl Chooser {
         *self.result.borrow_mut() = Some(review);
         w.remove_window();
     }
-    fn key(&mut self, e: &gpui::KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+    fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         if e.keystroke.key == "escape" && !e.is_held {
             if self.review.take().is_some() {
                 cx.notify();
@@ -304,7 +305,7 @@ fn avail(b: bool) -> ActionAvailability {
 }
 impl Chooser {
     fn chrome(&self, w: &Window) -> Div {
-        let client = matches!(w.window_decorations(), gpui::Decorations::Client { .. });
+        let client = matches!(w.window_decorations(), Decorations::Client { .. });
         titlebar_shell()
             .child(
                 row()
@@ -314,16 +315,14 @@ impl Chooser {
                     .child(icon_view(Icon::Review, 18., Role::Accent))
                     .child("Baby Dragon · Portal")
                     .when(client, |d| {
-                        d.on_mouse_down(gpui::MouseButton::Left, |e, w, _| {
+                        d.on_mouse_down(MouseButton::Left, |e, w, _| {
                             if e.click_count == 2 {
                                 w.zoom_window();
                             } else {
                                 w.start_window_move();
                             }
                         })
-                        .on_mouse_down(gpui::MouseButton::Right, |e, w, _| {
-                            w.show_window_menu(e.position)
-                        })
+                        .on_mouse_down(MouseButton::Right, |e, w, _| w.show_window_menu(e.position))
                     }),
             )
             .child(drag_spacer(client))
@@ -505,7 +504,7 @@ impl Chooser {
                 .child(action_button("allow",if review.overwrite{"Allow replacement"}else{"Allow selected paths"},ButtonVariant::Primary,avail(!self.busy),cx.listener(|v,_,w,cx|v.apply(w,cx)))))
     }
 }
-impl gpui::Render for Chooser {
+impl Render for Chooser {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         keyboard_group(div().relative())
             .on_key_down(cx.listener(Self::key))

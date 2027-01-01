@@ -543,8 +543,6 @@ dependencies = [
  "bd-theme",
  "futures-util",
  "glob",
- "gpui",
- "gpui_platform",
  "image",
  "serde",
  "serde_json",

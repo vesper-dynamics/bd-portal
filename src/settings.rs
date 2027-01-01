@@ -1,6 +1,6 @@
 //! FreeDesktop Settings backend using the actual shared GPUI appearance palette.
+use bd_gui::ui::Rgba;
 use bd_theme::{Theme, settings::ThemeStore};
-use gpui::Rgba;
 use std::{
     collections::HashMap,
     sync::{Arc, RwLock},
