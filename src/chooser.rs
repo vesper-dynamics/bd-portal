@@ -15,25 +15,16 @@ use std::{cell::RefCell, collections::BTreeSet, path::PathBuf, rc::Rc};
 pub fn run(spec: Spec) -> Result<Option<Selection>, Box<dyn std::error::Error>> {
     let result = Rc::new(RefCell::new(None));
     let returned = result.clone();
-    bd_gui::application().run(move |cx: &mut App| {
-        cx.on_window_closed(|cx, _| cx.quit()).detach();
-        bd_gui::start_theme_sync(cx);
+    bd_gui::runtime::RuntimeApp::new().run(move |cx: &mut App| {
         let Ok(window_spec) = bd_gui::AppWindowSpec::standard("org.babydragon.portal") else {
             cx.quit();
             return;
         };
-        let opened = cx.open_window(window_spec.options(cx, None), move |w, cx| {
-            w.set_window_title("Baby Dragon · Review file access");
-            cx.new(|cx| Chooser::new(spec, returned, w, cx))
+        let window_spec = window_spec.title("Baby Dragon · Review file access");
+        let opened = bd_gui::runtime::open_window(cx, &window_spec, move |w, cx| {
+            Chooser::new(spec, returned, w, cx)
         });
-        cx.spawn(async move |cx| {
-            if opened.await.is_ok() {
-                cx.update(|cx| cx.activate(true));
-            } else {
-                cx.update(|cx| cx.quit());
-            }
-        })
-        .detach();
+        bd_gui::runtime::spawn_and_activate(cx, opened, "Baby Dragon · Review file access");
     });
     Ok(result.borrow_mut().take())
 }
