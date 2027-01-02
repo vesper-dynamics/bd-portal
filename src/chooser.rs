@@ -1,12 +1,12 @@
 //! Standalone native review dialog. No implicit folder traversal or writes.
 use bd_gui::{
-    ActionAvailability, ButtonVariant, Icon, Role, TextField, action_button, button_variant, col,
-    color, divider_h, drag_spacer, icon_button, icon_view, keyboard_group,
+    ActionAvailability, ButtonVariant, Icon, Role, TextField, action_button, button, col, color,
+    divider_h, drag_spacer, icon_button, icon_view, keyboard_group,
     prelude::*,
     resize_grips, row, section_label, titlebar_shell,
     ui::{
-        App, AppContext, Context, Decorations, Div, Entity, Focusable, IntoElement, KeyDownEvent,
-        MouseButton, Render, ScrollStrategy, UniformListScrollHandle, Window, div, px,
+        App, AppContext, Context, Div, Entity, Focusable, IntoElement, KeyDownEvent, MouseButton,
+        Render, ScrollStrategy, UniformListScrollHandle, Window, div, px,
     },
 };
 use bd_portal::choice::{self, Entry, Mode, Selection, Spec};
@@ -20,7 +20,7 @@ pub fn run(spec: Spec) -> Result<Option<Selection>, Box<dyn std::error::Error>> 
             cx.quit();
             return;
         };
-        let window_spec = window_spec.title("Baby Dragon · Review file access");
+        let window_spec = window_spec.with_title("Baby Dragon · Review file access");
         let opened = bd_gui::runtime::open_window(cx, &window_spec, move |w, cx| {
             Chooser::new(spec, returned, w, cx)
         });
@@ -59,15 +59,16 @@ impl Chooser {
             .or_else(|| std::env::var("HOME").ok())
             .unwrap_or_default();
         let location = cx.new(|cx| {
-            TextField::new("Folder", "Enter an absolute folder", location, 4096, cx)
+            TextField::try_new("Folder", "Enter an absolute folder", location, 4096, cx)
                 .expect("bounded folder text")
         });
         let name = cx.new(|cx| {
-            TextField::new("Filename", "Filename…", spec.name.clone(), 255, cx)
+            TextField::try_new("Filename", "Filename…", spec.name.clone(), 255, cx)
                 .expect("bounded name")
         });
         let search = cx.new(|cx| {
-            TextField::new("Search", "Filter file names…", "", 1024, cx).expect("bounded search")
+            TextField::try_new("Search", "Filter file names…", "", 1024, cx)
+                .expect("bounded search")
         });
         cx.observe(&search, |v, _, cx| {
             v.rebuild(cx);
@@ -296,7 +297,7 @@ fn avail(b: bool) -> ActionAvailability {
 }
 impl Chooser {
     fn chrome(&self, w: &Window) -> Div {
-        let client = matches!(w.window_decorations(), Decorations::Client { .. });
+        let client = bd_gui::is_client_decorated(w);
         titlebar_shell()
             .child(
                 row()
@@ -326,7 +327,7 @@ impl Chooser {
     }
     fn listing(&self, cx: &mut Context<Self>) -> Div {
         let host = cx.entity();
-        let list = bd_gui::interaction::virtual_list(
+        let list = bd_gui::virtual_list(
             "file-rows",
             self.visible.len(),
             &self.scroll,
@@ -406,7 +407,7 @@ impl Chooser {
                     .child(div().flex_1().child(self.search.clone()))
                     .when(!self.spec.filters.is_empty(), |d| {
                         d.child(
-                            button_variant(
+                            button(
                                 "filter",
                                 self.filter
                                     .and_then(|i| self.spec.filters.get(i))
@@ -456,7 +457,7 @@ impl Chooser {
                         self.selected.len()
                     )))
                     .child(
-                        button_variant("cancel", "Cancel", ButtonVariant::Secondary)
+                        button("cancel", "Cancel", ButtonVariant::Secondary)
                             .on_click(|_, w, _| w.remove_window()),
                     )
                     .child(action_button(
@@ -489,9 +490,9 @@ impl Chooser {
             .child(div().text_color(color(Role::Muted)).child("Only these locations will be returned to the portal frontend. Baby Dragon does not write a file."))
             .child(div().id("review-paths").flex_1().overflow_y_scroll().child(paths))
             .child(row().gap_2()
-                .child(button_variant("back","Back",ButtonVariant::Secondary).on_click(cx.listener(|v,_,_,cx|{v.review=None;cx.notify();})))
+                .child(button("back","Back",ButtonVariant::Secondary).on_click(cx.listener(|v,_,_,cx|{v.review=None;cx.notify();})))
                 .child(div().flex_1())
-                .child(button_variant("cancel-review","Cancel request",ButtonVariant::Secondary).on_click(|_,w,_|w.remove_window()))
+                .child(button("cancel-review","Cancel request",ButtonVariant::Secondary).on_click(|_,w,_|w.remove_window()))
                 .child(action_button("allow",if review.overwrite{"Allow replacement"}else{"Allow selected paths"},ButtonVariant::Primary,avail(!self.busy),cx.listener(|v,_,w,cx|v.apply(w,cx)))))
     }
 }
