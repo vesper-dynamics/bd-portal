@@ -1,6 +1,7 @@
 //! Backend interface and request lifecycle: one dialog at a time, authenticated
 //! gateway sender, explicit cancellation, bounded child protocol.
 use bd_portal::choice::{Dict, MAX_IPC, Mode, Selection, Spec, verify};
+use bd_session::environment::{PRIVATE_BUS, remove_secrets};
 use std::{process::Stdio, sync::Arc, time::Duration};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -66,7 +67,7 @@ impl FileChooser {
         let Ok(spec) = Spec::parse(app_id, title, mode, &options) else {
             return response(2);
         };
-        if crate::private_bus::display().is_err() {
+        if crate::display::check().is_err() {
             return response(2);
         }
         let Ok(_permit) = self.slot.try_acquire() else {
@@ -198,12 +199,16 @@ async fn run_dialog(
     let Ok(exe) = std::env::current_exe() else {
         return response(2);
     };
-    let Ok(mut child) = Command::new(exe)
-        .arg("--chooser")
+    let mut command = Command::new(exe);
+    command.arg("--chooser");
+    remove_secrets(command.as_std_mut());
+    // The chooser checks for itself that it is in a private session.
+    if let Some(bus) = std::env::var_os(PRIVATE_BUS) {
+        command.env(PRIVATE_BUS, bus);
+    }
+    let Ok(mut child) = command
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_SOCKET")
-        .env_remove("BD_CONTROL_SOCKET")
-        .env_remove("BD_CONTROL_TOKEN")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

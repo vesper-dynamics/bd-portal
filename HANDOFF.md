@@ -1,11 +1,13 @@
 # bd-portal · handoff
 
-Updated 2026-12-31.
+Updated 2027-01-02.
 
 ## True now
 
 - Provides Settings (palette and accent, live) and reviewed FileChooser dialogs.
 - Works with the real xdg-desktop-portal frontend in a private session.
+- bd-session starts it with the frontend and permission store. They outlive a crashed
+  shell and never see its control token.
 
 ## Broken or untested
 

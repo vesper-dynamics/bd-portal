@@ -7,7 +7,10 @@ document exports and public org.freedesktop.portal.Desktop request objects.
 The backend never registers that public name. It exports only its own impl
 name on the explicitly selected Baby Dragon private bus.
 
-* **Private bus guard**: canonical private runtime, exact socket within an
+* **Lifecycle**: bd-session starts, restarts and stops the backend and, through
+  `--permission-store` and `--frontend`, the two system helpers. The backend
+  reports ready once it owns its name. Helper state stays in the private bus folder.
+* **Private bus guard** (`bd_session::private_bus`): canonical private runtime, exact socket within an
   owned 0700 bd-session directory, and the bus address must exactly match
   BD_PRIVATE_BUS. Same-user cooperative isolation, not a sandbox against
   malicious processes with the same UID.

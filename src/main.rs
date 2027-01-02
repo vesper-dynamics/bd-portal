@@ -1,20 +1,24 @@
 //! Opt-in backend; never register services on, or connect to, the host bus.
 mod backend;
 mod chooser;
-mod private_bus;
+mod display;
+mod helpers;
 use bd_portal::settings::{OBJECT, Settings};
+use bd_session::{link::Link, private_bus::PrivateBus};
 use bd_theme::settings::ThemeStore;
-use std::{io::Read, time::Duration};
+use std::{collections::BTreeMap, io::Read, time::Duration};
 use tokio::sync::watch;
 const SERVICE: &str = "org.freedesktop.impl.portal.desktop.babydragon";
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let outcome = match args.as_slice() {
         [a] if a == "--private-bus" => service(),
+        [a] if a == "--permission-store" => helper(helpers::permission_store),
+        [a] if a == "--frontend" => helper(helpers::frontend),
         [a] if a == "--chooser" => run_chooser(),
         [a] if a == "--help" || a == "-h" => {
             println!(
-                "xdg-desktop-portal-babydragon --private-bus\nExplicit private Baby Dragon backend: Settings and native reviewed file chooser. No host registration."
+                "xdg-desktop-portal-babydragon --private-bus | --permission-store | --frontend\nExplicit private Baby Dragon backend: Settings and native reviewed file chooser. No host registration.\nThe other two run the system's own permission store and portal for the same private session."
             );
             Ok(())
         }
@@ -25,9 +29,16 @@ fn main() {
         std::process::exit(2);
     }
 }
+fn helper(
+    run: fn(&PrivateBus) -> Result<(), Box<dyn std::error::Error>>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let bus = PrivateBus::from_environment()?;
+    display::check()?;
+    run(&bus)
+}
 fn run_chooser() -> Result<(), Box<dyn std::error::Error>> {
-    private_bus::PrivateBus::environment()?;
-    private_bus::display()?;
+    PrivateBus::from_environment()?;
+    display::check()?;
     if std::env::var_os("DISPLAY").is_some() {
         return Err("X11 chooser fallback forbidden".into());
     }
@@ -44,7 +55,8 @@ fn run_chooser() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 fn service() -> Result<(), Box<dyn std::error::Error>> {
-    let private = private_bus::PrivateBus::environment()?;
+    let private = PrivateBus::from_environment()?;
+    let mut session = Link::from_environment()?;
     let store = ThemeStore::user().ok_or("No explicit appearance config directory")?;
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -62,6 +74,9 @@ fn service() -> Result<(), Box<dyn std::error::Error>> {
                 .build()
                 .await?;
             let emitter = zbus::object_server::SignalEmitter::new(&conn, OBJECT)?;
+            if let Some(session) = &mut session {
+                session.ready(None, BTreeMap::new())?;
+            }
             let mut ticks = tokio::time::interval(Duration::from_millis(400));
             let mut term =
                 tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
@@ -70,7 +85,10 @@ fn service() -> Result<(), Box<dyn std::error::Error>> {
                     _=tokio::signal::ctrl_c()=>break,
                     _=term.recv()=>break,
                 _=conn.closed()=>break,
-                    _=ticks.tick()=>{if settings.refresh(&store,&emitter).await.is_err(){break;}}
+                    _=ticks.tick()=>{
+                        // Nothing is asked of it, but it must not fill up.
+                        if session.as_mut().is_some_and(|session| session.poll().is_err()){session=None;}
+                        if settings.refresh(&store,&emitter).await.is_err(){break;}}
                 }
             }
             shutdown.send_replace(true);

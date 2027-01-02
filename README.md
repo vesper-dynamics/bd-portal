@@ -16,8 +16,10 @@ Keep the pinned sibling projects available. The visual smoke requires a built
 nested compositor and virtual KWin. It uses disposable HOME/XDG, private
 mount/network/PID namespaces, and a fresh private D-Bus session.
 
-Execute xdg-desktop-portal-babydragon --private-bus **only inside** the
-existing Baby Dragon scripts/private-bus session. Without its matching
+A Baby Dragon session starts it with `bd-session … --portal-program
+xdg-desktop-portal-babydragon`; `baby-dragon/scripts/nested-desktop` does so.
+Execute xdg-desktop-portal-babydragon --private-bus **only inside** such a
+session. Without its matching
 private runtime directory and bus socket, startup is refused. File dialogs
 also require a selected bd-dragon-1..31 Wayland display, never host X11.
 
