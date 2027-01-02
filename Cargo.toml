@@ -1,6 +1,6 @@
 [package]
 name = "bd-portal"
-version = "0.5.0-dev"
+version = "0.5.0"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -12,9 +12,9 @@ name = "xdg-desktop-portal-babydragon"
 path = "src/main.rs"
 
 [dependencies]
-bd-theme = { version = "=0.5.0-dev", path = "../bd-theme", features = ["settings"] }
-bd-gui = { version = "=0.5.0-dev", path = "../bd-gui" }
-bd-search = { version = "=0.5.0-dev", path = "../bd-search" }
+bd-theme = { version = "^0.5.0", path = "../bd-theme", features = ["settings"] }
+bd-gui = { version = "^0.5.0", path = "../bd-gui" }
+bd-search = { version = "^0.5.0", path = "../bd-search" }
 zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "time", "sync", "io-util", "signal"] }
 serde = { version = "1", features = ["derive"] }

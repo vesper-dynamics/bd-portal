@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0-dev
+## 0.5.0
 - Private Settings appearance Read/ReadAll/SettingChanged.
 - Reviewed file/folder chooser and save target selection without writing,
   request owner and cancellation lifecycle.
