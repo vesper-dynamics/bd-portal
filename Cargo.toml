@@ -12,8 +12,8 @@ name = "xdg-desktop-portal-babydragon"
 path = "src/main.rs"
 
 [dependencies]
-bd-theme = { version = "^0.5.0", path = "../bd-theme", features = ["settings"] }
-bd-gui = { version = "^0.7.0", path = "../bd-gui" }
+bd-theme = { version = "^0.6.0", path = "../bd-theme", features = ["settings"] }
+bd-gui = { version = "^0.8.0", path = "../bd-gui" }
 bd-search = { version = "^0.6.0", path = "../bd-search" }
 zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "time", "sync", "io-util", "signal"] }
